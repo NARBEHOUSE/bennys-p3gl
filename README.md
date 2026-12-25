@@ -9,6 +9,14 @@ keys. Older v1 and v2 campaign files still open; the rebuilt game stores its
 progress separately under `bennys-peggle-v3-*`. Everything players see says
 **P3GL**.
 
+## Hub switch controls
+
+Use **Scan** (Space by default) to move the highlight and **Select** (Enter) to choose. With **Auto Scan**, the highlight moves for you. In [Hub Settings](https://narbehouse.github.io/bennyshub/), you can change the buttons and choose whether a tap acts on press or on release. With **On Press** or hold shortcuts off, each tap acts once. To turn off Auto Scan in a game, select the same setting again to confirm.
+
+With tap controls, the aim sweeps for you. Use Select to shoot. For precise aiming, enable step-by-step aiming in Hub Settings and choose **Aim left**, **Aim right** or **Shoot**.
+
+The Space, Enter and hold instructions below describe the default buttons with **On Release** and hold shortcuts enabled. Use your assigned Scan and Select buttons in their place.
+
 ## Three moods, nine campaigns, 180 levels
 
 | Mode | Feel | Rules |
@@ -59,7 +67,7 @@ the bottom of the board into bonus slots, and balls left over add a bonus.
 
 ## Controls
 
-The original P3GL controls, kept on purpose.
+These are the default controls with hold shortcuts enabled.
 
 | | Two switches (Auto Scan off) | One switch (Auto Scan on) |
 | --- | --- | --- |
@@ -81,8 +89,7 @@ three modes. One button is highlighted at a time, with a solid outline.
 Highlights stay visible without enlarging or pulsing the button.
 The game fills the hub's viewport; fullscreen is handled by the hub.
 
-Menus follow the hub contract: tap Space = next, hold Space = back, Enter =
-choose, all on release. Every menu scans individual choices in order, including
+Use Scan to move and Select to choose in menus. Every menu scans individual choices in order, including
 modes, campaigns, custom campaigns and unlocked levels. Enter opens the highlighted
 choice directly, with no row or section selection first. Mouse and touch work
 everywhere: move the mouse to aim and click to shoot; on a touch screen tap

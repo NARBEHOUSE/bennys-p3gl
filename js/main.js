@@ -45,7 +45,13 @@
     const el = U.$('loading');
     if (!el) return;
     el.className = 'crash';
-    el.innerHTML = '<div><b>The game could not start.</b><p>Try reloading, or return to the hub.</p><div class="menu"><button class="mi" type="button">Reload game</button><button class="mi" type="button">Back to Hub</button></div><p>Space = next · Enter = choose</p></div>';
+    el.innerHTML = '<div><b>The game could not start.</b><p>Try reloading, or return to the hub.</p><div class="menu"><button class="mi" type="button">Reload game</button><button class="mi" type="button">Back to Hub</button></div><p>Scan for the next choice · Select to choose</p></div>';
+    const input = root.NarbeSwitchInput;
+    const hint = el.querySelector('p:last-child');
+    if (input?.hints) {
+      const h = input.hints();
+      hint.textContent = (h.auto ? 'Auto Scan' : h.scan + ' for next') + ' · ' + h.select + ' to choose';
+    }
     const buttons = el.querySelectorAll('button');
     const actions = [() => location.reload(), () => { if (root.parent !== root) root.parent.postMessage({ action: 'focusBackButton' }, '*'); else location.href = '/bennyshub/index.html'; }];
     let index = -1, held = null;        // nothing highlighted until the first Space
@@ -53,10 +59,12 @@
     const focus = i => { if (index >= 0) buttons[index].classList.remove('focused'); index = i; buttons[index].classList.add('focused'); speak(); };
     const next = () => focus(index < 0 ? 0 : 1 - index);
     buttons.forEach((b, i) => { b.addEventListener('click', actions[i]); b.addEventListener('focus', () => focus(i)); });
-    if (U.isOneSwitch()) setInterval(() => { if (!held && !document.hidden) next(); }, U.scanInterval());
+    if (U.isOneSwitch()) setInterval(() => { if (!held && (!input?.isNeutral || input.isNeutral()) && !document.hidden) next(); }, U.scanInterval());
+    const choose = key => { if (key === 'Space') next(); else if (index >= 0) actions[index](); };
+    input?.registerLiveAction?.(() => el, choose);
     const switchKey = e => e.code === 'Space' ? 'Space' : /^(Enter|NumpadEnter)$/.test(e.code) ? 'Enter' : null;
     document.addEventListener('keydown', e => { const k = switchKey(e); if (!k) return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) held = k; }, true);
-    document.addEventListener('keyup', e => { const k = switchKey(e); if (!k) return; e.preventDefault(); e.stopImmediatePropagation(); if (held !== k) return; held = null; if (k === 'Space') next(); else if (index >= 0) actions[index](); }, true);
+    document.addEventListener('keyup', e => { const k = switchKey(e); if (!k) return; e.preventDefault(); e.stopImmediatePropagation(); if (held !== k) return; held = null; choose(k); }, true);
     root.addEventListener('blur', () => { held = null; });
     speak('The game could not start. Try reloading, or return to the hub.');
   }
@@ -163,8 +171,9 @@
         running = false;
         const el = document.createElement('div');
         el.className = 'crash';
-        el.innerHTML = '<div><b>Something went wrong.</b><br>' + U.escapeHtml(String(err && err.message || err)) + '<br><br>Press Enter to reload.</div>';
+        el.innerHTML = '<div><b>Something went wrong.</b><br>' + U.escapeHtml(String(err && err.message || err)) + '<br><br>Use Select to reload.</div>';
         document.body.appendChild(el);
+        root.NarbeSwitchInput?.registerLiveAction?.(() => el, code => { if (code === 'Enter') location.reload(); });
         document.addEventListener('keyup', (e) => { if (e.code === 'Enter' || e.code === 'NumpadEnter') location.reload(); });
         el.addEventListener('click', () => location.reload());
       }

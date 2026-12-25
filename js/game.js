@@ -100,7 +100,12 @@
   const keys = { Space: false, Enter: false, EnterAt: 0, EnterUsed: false };
   let choiceOn = false;           // the Play / Pause choice is showing
 
-  function oneSwitch() { return U.isOneSwitch(); }
+  function tapPlay() {
+    const policy = root.NarbeSwitchInput?.desktop && U.sm()?.getSettings();
+    return !!policy && (policy.selectionActivation === 'press' || policy.longPressShortcuts === false);
+  }
+  function beforeShot() { return settings.preShot; }
+  function oneSwitch() { return U.isOneSwitch() || tapPlay(); }
   function aimSpeed() { return C.AIM_SPEEDS[settings.aimSpeed] || C.AIM_SPEEDS['Super slow']; }
   function holdToPause() { return oneSwitch() ? 2000 : 5000; }
   function holdRingFrom() { return oneSwitch() ? 500 : 2000; }
@@ -219,10 +224,12 @@
   }
 
   function readyForShot() {
+    root.NarbeGameTap?.aimPause?.reset();
+    root.NarbeGameTap?.shot?.reset();
     aim.frozen = false; aim.holding = false;
     keys.EnterUsed = false;
     guideDirty = true;
-    if (settings.preShot && match.phase === 'aim') {
+    if (beforeShot() && match.phase === 'aim') {
       choiceOn = true;
       emit('choice', { open: true });
     } else choiceOn = false;
@@ -316,7 +323,7 @@
         keys.Enter = false;
         emit('hold', { p: 0 });
         if (!was || keys.EnterUsed) { aim.frozen = false; return true; }
-        if ((settings.preShot || held < holdToPause()) && match.phase === 'aim') fire();
+        if ((beforeShot() || held < holdToPause()) && match.phase === 'aim') fire();
         aim.frozen = false;
       }
       return true;
@@ -346,6 +353,15 @@
     return false;
   }
 
+  function stepAim(delta) {
+    if (!match || paused || !match.canFire()) return;
+    match.aimTo(match.angle + delta);
+    guideDirty = true;
+    const degrees = Math.round(match.angle);
+    return degrees ? Math.abs(degrees) + (Math.abs(degrees) === 1 ? ' degree ' : ' degrees ') +
+      (degrees < 0 ? 'left' : 'right') : 'Straight ahead';
+  }
+
   /** Mouse / touch aim at a board point. */
   function pointerAim(bx, by) {
     if (!match || state !== 'play' || paused || match.phase !== 'aim') return;
@@ -358,6 +374,7 @@
   function pause() {
     if (state !== 'play' && state !== 'intro') return false;
     if (paused) return false;
+    root.NarbeGameTap?.aimPause?.reset();
     paused = true;
     keys.Space = false; keys.Enter = false; aim.holding = false; aim.frozen = false;
     emit('hold', { p: 0 });
@@ -408,7 +425,7 @@
     const m = match;
     const now = performance.now();
     // The Play/Pause choice replaces hold-to-pause when enabled.
-    if (!settings.preShot && keys.Enter && !keys.EnterUsed) {
+    if (!beforeShot() && keys.Enter && !keys.EnterUsed) {
       const held = now - keys.EnterAt;
       const from = holdRingFrom(), full = holdToPause();
       if (held > from) emit('hold', { p: U.clamp((held - from) / (full - from), 0, 1), seconds: Math.floor((held - from) / 1000) });
@@ -420,11 +437,13 @@
       const sp = aimSpeed();
       let moved = false;
       if (oneSwitch()) {
-        if (!aim.frozen) {
+        const pause = tapPlay() && root.NarbeGameTap?.aimPause;
+        if (!aim.frozen && !(tapPlay() && (root.NarbeGameTap?.shot?.frozen() || !root.NarbeSwitchInput.isNeutral())) && !pause?.tick?.(dt)) {
           const max = m.aimMax;
           let a = m.angle + aim.dir * sp * dt;
           if (a > max) { a = max; aim.dir = -1; } else if (a < -max) { a = -max; aim.dir = 1; }
           m.aimTo(a); moved = true;
+          if (pause && !beforeShot() && Math.abs(a) === max) pause.offer();
         }
       } else if (aim.holding) {
         const before = m.angle;
@@ -699,12 +718,12 @@
     init, update, layers, on, emit, store, prog, AIM_COLORS,
     showWorld, resizeBackdrop, startAttract, stopAttract,
     startLevel, restartLevel, quitToMenu, skipLevel, beginPlay,
-    key, cancelInput, choosePlay, fire, pointerAim, pause, resume,
+    key, cancelInput, choosePlay, fire, stepAim, pointerAim, pause, resume,
     describeGoal, goalLeftSpeech, hud, saveResume,
     get state() { return state; }, get paused() { return paused; }, get match() { return match; },
     get campaign() { return campaign; }, get levelIndex() { return levelIndex; }, get test() { return test; },
     get choiceOn() { return choiceOn; }, get backdrop() { return backdrop; }, get attracting() { return !!attract; },
-    holdToPause, oneSwitch,
+    holdToPause, oneSwitch, tapPlay, beforeShot,
     debug: { get timeScale() { return timeScale; }, get attract() { return attract; } }
   };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -22,7 +22,13 @@
   const AU = () => P3.audio || { play() {}, say(t) { const v = U.vm(); if (v) v.speak(t); }, sayQueued(t) { const v = U.vm(); if (v) v.speak(t); }, sayIfIdle() {}, music() {}, setMode() {} };
 
   const SCAN_BACK_HOLD = 3000;
-  const HINT = 'Tap Space = next &middot; hold Space = back &middot; Enter = choose';
+  const scanButton = () => window.NarbeSwitchInput.label('scan');
+  const selectButton = () => window.NarbeSwitchInput.label('select');
+  function menuHint() {
+    const {auto,scan,select,reverse}=window.NarbeSwitchInput.hints();
+    return (auto ? 'Auto Scan' : scan + ' = next' + (reverse ? ' · hold ' + scan + ' = back' : '')) +
+      ' · ' + select + ' = choose';
+  }
 
   /* ── Menu state ───────────────────────────────────────────────────────── */
   let screen = null, def = null, items = [], index = 0, overlayOn = false;
@@ -205,7 +211,8 @@
     $('cardTitle').innerHTML = def.title || '';
     $('cardSub').innerHTML = def.sub || '';
     $('cardSub').style.display = def.sub ? '' : 'none';
-    $('cardHint').innerHTML = def.hint !== undefined ? def.hint : HINT;
+    if (def.hint !== undefined) $('cardHint').innerHTML = def.hint;
+    else $('cardHint').textContent = menuHint();
     $('card').className = 'card ' + (def.size || '') + (def.logo ? ' withLogo' : '');
     $('logo').style.display = def.logo ? '' : 'none';
     $('overlay').className = 'on ' + (def.place || 'center');
@@ -220,7 +227,12 @@
     if (o.silent) return;
     const intro = def.speech !== undefined ? def.speech : U.stripTags(def.title || '');
     const first = items[index] ? itemLabel(items[index]) : '';
-    choice.announce(first ? (intro ? intro + '. ' : '') + first : intro);
+    const message = first ? (intro ? intro + '. ' : '') + first : intro;
+    if (screen === 'editorWarn' || screen === 'loadWarn') {
+      // The player needs this warning even when ordinary menu speech is off.
+      const ticket = U.vm()?.speak(message, { force: true, longForm: true });
+      window.NarbeChoiceScanAdapter?.holdForSpeech(ticket, message);
+    } else choice.announce(message);
   }
 
   function back() {
@@ -350,11 +362,15 @@
 
     howto() {
       const one = U.isOneSwitch();
-      const pre = G().store.get('preShot');
-      const aimLine = one ? 'Your aim sweeps back and forth by itself. Press Enter to stop it, and let go to shoot.' : 'Hold Space to sweep your aim. Each new press turns the other way. Let go of Enter to shoot.';
+      const pre = G().beforeShot();
+      const steps = root.NarbeShot?.incremental();
+      const aimLine = steps ? 'Choose Aim left or Aim right to move one degree at a time. Choose Shoot to fire.' :
+        G().tapPlay() ? 'Your aim sweeps back and forth. Use Select to shoot.' :
+        one ? 'Your aim sweeps back and forth by itself. Press ' + selectButton() + ' to stop it, and let go to shoot.' : 'Hold ' + scanButton() + ' to sweep your aim. Each new press turns the other way. Let go of ' + selectButton() + ' to shoot.';
       const lines = [
         aimLine,
-        pre ? 'Before each shot, choose Play to aim, or Pause. Holding Enter does not pause.' : 'Hold Enter to pause, or press the Pause button in the corner.',
+        pre ? 'Before each shot, choose Take Shot to aim, or Pause for options.' :
+          G().tapPlay() ? (one ? 'Select Pause when it lights up.' : 'Scan to Pause, then select it.') : 'Hold ' + selectButton() + ' to pause, or press the Pause button in the corner.',
         'Pegs light up when your ball hits them, and clear away when the ball is gone.',
         'Each level has a goal. Goal pieces have a glowing ring, and goal pegs carry a star.',
         'Fever starts at times one each shot. Hit five, ten or fifteen new pieces in that shot to reach times two, three or five. Big shots earn free balls.',
@@ -391,11 +407,12 @@
           { label: 'Text to Speech', value: () => onOff(ttsOn()), action: () => { const v = U.vm(); if (v) v.toggleTTS(); refreshValues(); AU().say('Text to speech ' + onOff(ttsOn())); } },
           { label: 'Voice', value: () => voiceName(), action: () => { const v = U.vm(); if (v) v.cycleVoice(); refreshValues(); AU().say('Voice, ' + voiceName()); } },
           {
-            label: 'Before Each Shot', value: () => (S.get('preShot') ? 'Choose Play or Pause' : 'Aim right away'),
+            label: 'Before Each Shot', value: () => S.get('preShot') ? 'Choose Play or Pause' : 'Aim right away',
             speech: () => 'Before each shot, ' + (S.get('preShot') ? 'choose play or pause.' : 'aim right away.'),
             action: () => {
               const v = !S.get('preShot');
-              setSay('preShot', v, v ? 'Before each shot, choose play or pause. Hold to pause is off.' : 'Aim right away. Hold Enter to pause.');
+              setSay('preShot', v, v ? 'Before each shot, choose play or pause.' : G().tapPlay() ?
+                (U.isOneSwitch() ? 'Aim right away. Select Pause when it lights up.' : 'Aim right away. Scan to Pause, then select it.') : 'Aim right away. Hold ' + selectButton() + ' to pause.');
             }
           },
           { label: 'Aim & Guide', value: '›', speech: 'Aim and guide settings', action: () => setScreen('setAim', { push: true }) },
@@ -405,8 +422,11 @@
             speech: () => 'Auto scan, ' + (U.isOneSwitch() ? 'on. One switch.' : 'off. Two switches.'),
             action: () => {
               const s = U.sm(); if (!s) return;
-              s.toggleAutoScan(); refreshValues();
-              AU().say(U.isOneSwitch() ? 'Auto scan on. One switch. The aim sweeps by itself, and Enter shoots.' : 'Auto scan off. Two switches. Hold Space to aim, and Enter shoots.');
+              if (s.toggleAutoScan()) return;
+              refreshValues();
+              AU().say(G().tapPlay() ? 'Auto scan ' + onOff(U.isOneSwitch()) +
+                (root.NarbeShot?.incremental() ? '. Choose Aim left, Aim right or Shoot.' : '. Aim sweeps automatically. Select to shoot.') :
+                U.isOneSwitch() ? 'Auto scan on. One switch. The aim sweeps by itself, and ' + selectButton() + ' shoots.' : 'Auto scan off. Two switches. Hold ' + scanButton() + ' to aim, and ' + selectButton() + ' shoots.');
               restartAuto();
             }
           },
@@ -506,13 +526,16 @@
       return { title: 'Out of balls', sub: '<div class="resLeft">' + U.escapeHtml(r.leftSpeech) + '</div>', items: list, speech: 'Out of balls. ' + r.leftSpeech + '. Try again?', size: 'result' };
     },
 
-    editorWarn() {
-      const text = 'The Campaign Editor needs a mouse and keyboard. You will not be able to scan and select with your switch there.';
-      return { title: 'Mouse needed', sub: text, items: [{ label: 'Cancel', icon: '✖', primary: true, action: back }, { label: 'Open the Editor', icon: '✏', action: openEditor }], speech: 'Mouse needed. ' + text };
+    editorWarn({returning = false} = {}) {
+      const text = 'The Campaign Editor needs a mouse and keyboard. Switch scanning will stop. You may need help to return to the game.';
+      return { title: 'Mouse needed', sub: text, items: [
+        { label: 'Cancel', icon: '✖', primary: true, action: back },
+        { label: returning ? 'Return to Campaign Editor' : 'Open the Editor', icon: '✏', action: returning ? confirmLeaveTest : openEditor }
+      ], speech: 'Mouse needed. ' + text };
     },
 
     loadWarn() {
-      const text = 'Opening a campaign file uses a file picker that needs a mouse. You will not be able to scan and select with your switch there.';
+      const text = 'The campaign file picker needs a mouse. Switch scanning will stop. You may need help to return to the game.';
       return { title: 'Mouse needed', sub: text, items: [{ label: 'Cancel', icon: '✖', primary: true, action: back }, { label: 'Choose a File', icon: '📂', action: pickFile }], speech: 'Mouse needed. ' + text };
     },
 
@@ -676,6 +699,7 @@
     $('hudBalls').innerHTML = '<span class="k">Balls</span><b>' + h.balls + '</b><div class="tube">' + tube + '</div>';
     const fv = [1, 2, 3, 5];
     $('hudFever').innerHTML = '<span class="k">Shot Fever</span><div class="fev">' + fv.map(f => '<span class="' + (h.fever >= f ? 'on' : '') + (h.fever === f ? ' cur' : '') + '">×' + f + '</span>').join('') + '</div>';
+    if (root.NarbeGameTap.shotLabel) $('hudFever').querySelector('.k').textContent = root.NarbeGameTap.shotLabel;
     const ids = Object.keys(h.banked);
     $('hudPowers').innerHTML = ids.length ? '<span class="k">Next shot</span><div class="pw">' + ids.map(id => '<span class="pwi" title="' + C.TYPES[id].name + '"><img alt="" src="' + P3.icons.url(id, 48) + '">' + (h.banked[id] > 1 ? '<em>' + h.banked[id] + '</em>' : '') + '</span>').join('') + '</div>' : '';
     $('hudPowers').classList.toggle('empty', !ids.length);
@@ -731,6 +755,8 @@
 
   /* ── Editor, files, hub ───────────────────────────────────────────────── */
   function openEditor() {
+    if (screen !== 'editorWarn') return;
+    back();
     AU().say('Opening the campaign editor');
     // Stay in this browser origin/profile. The desktop hub's generic editor
     // launcher uses a separate Chrome server, whose library the game cannot see.
@@ -738,6 +764,9 @@
   }
 
   function pickFile() {
+    if (screen !== 'loadWarn') return;
+    // A cancelled picker produces no change event. Restore the library first.
+    back();
     const input = document.createElement('input');
     input.type = 'file'; input.accept = '.json,application/json';
     input.onchange = () => {
@@ -773,6 +802,12 @@
   }
 
   function leaveTest() {
+    setScreen('editorWarn', { push:true, returning:true });
+  }
+
+  function confirmLeaveTest() {
+    if (screen !== 'editorWarn') return;
+    back();
     AU().say('Back to the editor');
     if (root.parent && root.parent !== root) root.parent.postMessage({ type: 'p3gl-test-done' }, '*');
     else if (root.opener) root.close();
@@ -790,7 +825,45 @@
     clearTimeout(choiceHoldTimer); choiceHoldTimer = null;
   }
 
+  // The shared runtime owns accepted edges and keeps the sweep still until
+  // release. Menus and the existing pre-shot choice keep their own scanner.
+  root.NarbeGameTap = {
+    aimPause: root.NarbeAimPause?.create($('pauseBtn'), text => AU().say(text)),
+    active: () => G().tapPlay() && ctx() === 'play',
+    identity: () => [G().state, G().levelIndex, G().match?.phase, G().match?.ballsLeft,
+      root.NarbeGameTap.aimPause?.highlighted].join(':')
+  };
+  root.NarbeGameTap.shot = root.NarbeShot?.create({
+    highlight(item, state = {}) {
+      // Reuse the shot label above the multiplier. Leave the board clear for aiming.
+      const pause = item?.id === 'pause';
+      if (ctx() === 'play') $('pauseBtn').classList.toggle('focused', pause);
+      const text = state.parked ? 'Parked' : !item || pause ? '' : item.label + (state.braked ? ' · Scan paused' : '');
+      root.NarbeGameTap.shotLabel = text;
+      const label = $('hudFever').querySelector('.k');
+      if (label) label.textContent = text || 'Shot Fever';
+    },
+    active: () => root.NarbeGameTap.active() && G().state === 'play',
+    label: () => G().match?.phase === 'aim' ? 'Shoot' : null,
+    directions: () => G().match?.phase === 'aim' ? ['Aim left', 'Aim right'] : null,
+    adjust: delta => G().stepAim(delta),
+    speak: text => AU().say(text), pause: openPause
+  });
+  root.addEventListener('narbe-tap-action', ({detail}) => {
+    if (!root.NarbeGameTap.active()) return;
+    AU().unlock?.();
+    if (G().state === 'intro') G().beginPlay();
+    else if (detail.code === 'Enter' && root.NarbeGameTap.aimPause?.highlighted) openPause();
+    else if (detail.code === 'Enter' && G().match?.phase === 'aim') G().fire();
+  });
+
   function onKeyDown(e) {
+    if (overlayOn && (screen === 'editorWarn' || screen === 'loadWarn') &&
+        ['Escape', 'Backspace', 'BrowserBack'].includes(e.code)) {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) back();
+      return;
+    }
     if (e.code === 'Escape') { if (!overlayOn && G().match && (G().state === 'play' || G().state === 'intro')) openPause(); return; }
     if (!isSwitch(e.code)) return;
     e.preventDefault();
@@ -812,12 +885,12 @@
           backRepeat = setInterval(() => { if (ctx() === 'choice') choiceStep(-1); else step(-1); }, U.scanInterval());
         }, SCAN_BACK_HOLD);
       }
-      if (k === 'Enter' && c === 'choice' && !G().store.get('preShot')) {
+      if (k === 'Enter' && c === 'choice' && !G().beforeShot()) {
         // A choice can still be open after changing the setting to Aim right away.
         const full = G().holdToPause();
         const startedAt = keyAt.Enter;
         const tick = () => {
-          if (!keyDown.Enter || keyAt.Enter !== startedAt || ctx() !== 'choice' || G().store.get('preShot')) { hideHold(); return; }
+          if (!keyDown.Enter || keyAt.Enter !== startedAt || ctx() !== 'choice' || G().beforeShot()) { hideHold(); return; }
           const held = Date.now() - startedAt, from = G().oneSwitch() ? 500 : 2000;
           if (held > from) showHold((held - from) / (full - from), Math.floor((held - from) / 1000));
           if (held >= full) { ignore.Enter = true; keyDown.Enter = false; hideHold(); openPause(); return; }
