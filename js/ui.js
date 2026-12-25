@@ -122,7 +122,8 @@
         if (it.enabled === false || it.info && !it.action) { if (!it.info) AU().play('menuBlocked'); else { index = i;choice?.align(it.scanId); updateFocus(); speakItem(); } return; }
         index = i;choice?.align(it.scanId); updateFocus(); activate();
       });
-      el.addEventListener('mouseenter', () => { if (it.enabled === false || index === i) return; index = i;choice?.align(it.scanId); updateFocus(); });
+      // Opening a menu under a stationary mouse must not move the scanner.
+      el.addEventListener('mousemove', () => { if (it.enabled === false || index === i) return; index = i;choice?.align(it.scanId); updateFocus(); });
       el.addEventListener('focus', () => { index = i;choice?.align(it.scanId); updateFocus(); speakItem(); });
       it.element=el;menu.appendChild(el);
     });
