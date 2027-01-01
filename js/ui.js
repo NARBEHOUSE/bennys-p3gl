@@ -78,6 +78,7 @@
 
   function showOverlay(on) {
     overlayOn = on;
+    $('overlay').toggleAttribute('data-switch-handoff', on && (screen === 'editorWarn' || screen === 'loadWarn'));
     $('overlay').classList.toggle('on', on);
     if (on) { clearKeysKeepIgnores(); lockUntil = Date.now() + 300; }
     refreshChrome();
@@ -865,7 +866,6 @@
       if (!e.repeat) back();
       return;
     }
-    if (e.code === 'Escape') { if (!overlayOn && G().match && (G().state === 'play' || G().state === 'intro')) openPause(); return; }
     if (!isSwitch(e.code)) return;
     e.preventDefault();
     if (e.repeat) return;
